@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>App de Questões</title>
+    
+    <style>
+        :root {
+            --primary: #2196F3;
+            --success: #4CAF50;
+            --danger: #F44336;
+            --background: #f5f5f5;
+            --card: #ffffff;
+            --text: #333333;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--background);
+            color: var(--text);
+            margin: 0;
+            padding: 16px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 500px;
+            background: var(--card);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+
+        .enunciado {
+            font-size: 1.1rem;
+            font-weight: 600;
+            line-height: 1.5;
+            margin-bottom: 20px;
+        }
+
+        .alternativas-container {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        .alternativa-btn {
+            background-color: #fff;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 14px;
+            text-align: left;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: flex-start;
+        }
+
+        .alternativa-btn:hover:not(:disabled) {
+            border-color: var(--primary);
+            background-color: #f0f7ff;
+        }
+
+        .alternativa-btn.selecionada {
+            border-color: var(--primary);
+            background-color: #e3f2fd;
+            font-weight: bold;
+        }
+
+        .alternativa-btn.correta {
+            border-color: var(--success) !important;
+            background-color: #e8f5e9 !important;
+            color: #2e7d32;
+        }
+
+        .alternativa-btn.errada {
+            border-color: var(--danger) !important;
+            background-color: #ffebee !important;
+            color: #c62828;
+        }
+
+        .letra {
+            font-weight: bold;
+            margin-right: 10px;
+            min-width: 20px;
+        }
+
+        .action-btn {
+            width: 100%;
+            background-color: var(--primary);
+            color: white;
+            border: none;
+            padding: 14px;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: bold;
+            margin-top: 20px;
+            cursor: pointer;
+        }
+
+        .action-btn:disabled {
+            background-color: #bdbdbd;
+            cursor: not-allowed;
+        }
+
+        /* Caixa de Explicação */
+        .caixa-explicacao {
+            margin-top: 20px;
+            padding: 16px;
+            border-radius: 8px;
+            display: none; /* Oculta por padrão */
+            line-height: 1.5;
+        }
+
+        .caixa-explicacao.sucesso {
+            background-color: #e8f5e9;
+            border-left: 5px solid var(--success);
+        }
+
+        .caixa-explicacao.erro {
+            background-color: #ffebee;
+            border-left: 5px solid var(--danger);
+        }
+
+        .explicacao-titulo {
+            font-weight: bold;
+            margin-bottom: 6px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="enunciado" class="enunciado">Carregando questão...</div>
+
+    <div class="alternativas-container">
+        <button class="alternativa-btn" onclick="selecionarAlternativa('A')"><span class="letra">A)</span> <span id="texto-A">...</span></button>
+        <button class="alternativa-btn" onclick="selecionarAlternativa('B')"><span class="letra">B)</span> <span id="texto-B">...</span></button>
+        <button class="alternativa-btn" onclick="selecionarAlternativa('C')"><span class="letra">C)</span> <span id="texto-C">...</span></button>
+        <button class="alternativa-btn" onclick="selecionarAlternativa('D')"><span class="letra">D)</span> <span id="texto-D">...</span></button>
+        <button class="alternativa-btn" onclick="selecionarAlternativa('E')"><span class="letra">E)</span> <span id="texto-E">...</span></button>
+    </div>
+
+    <button id="btn-responder" class="action-btn" onclick="confirmarResposta()" disabled>Confirmar Resposta</button>
+
+    <div id="caixa-explicacao" class="caixa-explicacao">
+        <div id="explicacao-titulo" class="explicacao-titulo"></div>
+        <div id="explicacao-texto"></div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    // ⚠️ COLE AS SUAS CONFIGURAÇÕES DO FIREBASE AQUI:
+    const firebaseConfig = {
+        apiKey: "SUA_API_KEY",
+        authDomain: "SEU_AUTH_DOMAIN",
+        projectId: "SEU_PROJECT_ID",
+        storageBucket: "SEU_STORAGE_BUCKET",
+        messagingSenderId: "SEU_MESSAGING_SENDER_ID",
+        appId: "SUA_APP_ID"
+    };
+
+    // Inicializa o Firebase e o Banco de Dados
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    // Variáveis de Controle do App
+    let questaoAtual = null;
+    let letraSelecionada = null;
+
+    // Função para carregar a questão do Firebase
+    async function carregarQuestao() {
+        try {
+            // Buscando o documento "questao_01" dentro da coleção "questoes"
+            const docRef = doc(db, "questoes", "questao_01");
+            const docSnap = await getDoc(docRef);
+
+            if (docSnap.exists()) {
+                questaoAtual = docSnap.data();
+                exibirQuestao();
+            } else {
+                document.getElementById('enunciado').innerText = "Questão não encontrada no banco de dados.";
+            }
+        } catch (error) {
+            console.error("Erro ao buscar dados:", error);
+            document.getElementById('enunciado').innerText = "Erro ao carregar dados da nuvem.";
+        }
+    }
+
+    // Renderiza os dados na tela
+    function exibirQuestao() {
+        document.getElementById('enunciado').innerText = questaoAtual.enunciado;
+        document.getElementById('texto-A').innerText = questaoAtual.alternativas.A.texto;
+        document.getElementById('texto-B').innerText = questaoAtual.alternativas.B.texto;
+        document.getElementById('texto-C').innerText = questaoAtual.alternativas.C.texto;
+        document.getElementById('texto-D').innerText = questaoAtual.alternativas.D.texto;
+        document.getElementById('texto-E').innerText = questaoAtual.alternativas.E.texto;
+    }
+
+    // Lógica visual de seleção de botões
+    window.selecionarAlternativa = function(letra) {
+        letraSelecionada = letra;
+        const botoes = document.querySelectorAll('.alternativa-btn');
+        
+        botoes.forEach((btn, index) => {
+            const letras = ['A', 'B', 'C', 'D', 'E'];
+            if (letras[index] === letra) {
+                btn.classList.add('selecionada');
+            } else {
+                btn.classList.remove('selecionada');
+            }
+        });
+
+        document.getElementById('btn-responder').disabled = false;
+    }
+
+    // Validação da resposta e exibição do feedback/explicação correspondente
+    window.confirmarResposta = function() {
+        if (!letraSelecionada || !questaoAtual) return;
+
+        const botoes = document.querySelectorAll('.alternativa-btn');
+        const letras = ['A', 'B', 'C', 'D', 'E'];
+        const letraCorreta = questaoAtual.alternativaCorreta;
+
+        // Desabilita os botões para travar a resposta
+        botoes.forEach(btn => btn.disabled = true);
+        document.getElementById('btn-responder').disabled = true;
+
+        const caixaExplicacao = document.getElementById('caixa-explicacao');
+        const tituloExplicacao = document.getElementById('explicacao-titulo');
+        const textoExplicacao = document.getElementById('explicacao-texto');
+
+        // Pega a explicação exata da alternativa que o usuário clicou
+        const explicacaoDaOpcao = questaoAtual.alternativas[letraSelecionada].explicacao;
+
+        // Pinta os botões (Verde para o certo, Vermelho para o errado selecionado)
+        botoes.forEach((btn, index) => {
+            if (letras[index] === letraCorreta) {
+                btn.classList.add('correta');
+            } else if (letras[index] === letraSelecionada && letraSelecionada !== letraCorreta) {
+                btn.classList.add('errada');
+            }
+        });
+
+        // Configura e abre a caixa de explicação baseada na escolha
+        if (letraSelecionada === letraCorreta) {
+            caixaExplicacao.className = "caixa-explicacao sucesso";
+            tituloExplicacao.innerText = "✓ Correto!";
+        } else {
+            caixaExplicacao.className = "caixa-explicacao erro";
+            tituloExplicacao.innerText = `✕ Incorreto (Você marcou a opção ${letraSelecionada})`;
+        }
+
+        textoExplicacao.innerText = explicacaoDaOpcao;
+        caixaExplicacao.style.display = "block"; // Torna a caixa visível
+    }
+
+    // Inicia o app buscando a questão
+    carregarQuestao();
+</script>
+
+</body>
+</html>
